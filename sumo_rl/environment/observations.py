@@ -64,7 +64,9 @@ class PedestrianObservationFunction(ObservationFunction):
         
         # Novas observações de pedestres:
         ped_density = [self.ts.get_pedestrians_density()]
-        ped_waiting_norm = [min(1.0, self.ts.get_pedestrians_waiting_time() / 300.0)]  # normalizado até 300s
+        # Mesma escala da recompensa pedestrian-waiting-time-norm (30 pedestres esperando 90 s): com 300 s, a soma das
+        # esperas saturava em 1 em boa parte dos passos e o agente não via quanto a espera crescia.
+        ped_waiting_norm = [min(1.0, self.ts.get_pedestrians_waiting_time() / (self.ts.PED_MAX_WAIT * self.ts.PED_REF_COUNT))]
         
         observation = np.array(phase_id + min_green + density + queue + ped_density + ped_waiting_norm, dtype=np.float32)
         return observation

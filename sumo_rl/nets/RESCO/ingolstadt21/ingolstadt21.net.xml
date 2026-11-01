@@ -8676,7 +8676,7 @@
         <phase duration="3"  state="yrrryy"/>
     </tlLogic>
     <tlLogic id="243641585" type="static" programID="0" offset="0">
-        <!-- <phase duration="1"  state="rrrr"/> -->
+        <phase duration="1"  state="rrrr"/>
         <phase duration="20" state="rGgG"/>
         <phase duration="3"  state="rGgy"/>
         <phase duration="30" state="rGGr"/>
@@ -8773,7 +8773,7 @@
     <tlLogic id="cluster_306484187_cluster_1200363791_1200363826_1200363834_1200363898_1200363927_1200363938_1200363947_1200364074_1200364103_1507566554_1507566556_255882157_306484190" type="static" programID="0" offset="0">
         <phase duration="15" state="rrrrrrrrGGGG"/>
         <phase duration="3"  state="rrrrrrrrGGyy"/>
-        <!-- <phase duration="25" state="rrrrrrGGGGrr"/> -->
+        <phase duration="25" state="rrrrrrGGGGrr"/>
         <phase duration="5"  state="rrrrGGGGGGrr"/>
         <phase duration="3"  state="rrrrGGyyyyrr"/>
         <phase duration="36" state="GGGGGGrrrrrr"/>

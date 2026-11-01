@@ -113,3 +113,7 @@ settings.json
 *.csv
 /logs
 /wandb
+
+# Resultados dos experimentos (modelos, tripinfos, logs, tabelas), mantendo o script de gráficos do repositório
+/outputs/*
+!/outputs/plot.py
