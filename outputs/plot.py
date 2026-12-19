@@ -70,7 +70,6 @@ if __name__ == "__main__":
     prs.add_argument("-sep", type=str, default=",", help="Values separator on file.\n")
     prs.add_argument("-xlabel", type=str, default="Time step (seconds)", help="X axis label.\n")
     prs.add_argument("-ylabel", type=str, default="Total waiting time (s)", help="Y axis label.\n")
-    prs.add_argument("-ylabel2", type=str, default=None, help="Label for the second y-axis column.\n")
     prs.add_argument("-output", type=str, default=None, help="PDF output filename.\n")
 
     args = prs.parse_args()
@@ -95,7 +94,6 @@ if __name__ == "__main__":
 
     # Plot second y-axis column (pedestrians) using the same DataFrames
     if args.yaxis2 is not None:
-        ylabel2 = args.ylabel2 if args.ylabel2 is not None else args.yaxis2
         ped_labels = cycle(args.l) if args.l is not None else cycle([str(i) for i in range(len(args.f))])
         for main_df in all_dfs:
             plot_df(

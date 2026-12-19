@@ -23,3 +23,33 @@ def my_reward_fn(traffic_signal):
 
 env = SumoEnvironment(..., reward_fn=my_reward_fn)
 ```
+
+### Implemented rewards
+
+| `reward_fn` | Reward |
+|---|---|
+| `diff-waiting-time` | Change in the accumulated waiting time of the vehicles (default) |
+| `average-speed` | Average speed of the vehicles, normalized by the maximum allowed speed |
+| `queue` | Number of stopped vehicles (negative) |
+| `pressure` | Vehicles leaving minus vehicles approaching the intersection |
+| `co2` | CO2 emissions of the vehicles (negative) |
+| `delay`, `delay-norm` | Sum of 1 - speed / maximum allowed speed over the vehicles (negative) |
+| `throughput`, `throughput-norm` | Number of vehicles that crossed the stop line since the last decision |
+| `stops`, `stops-norm` | Number of times a vehicle stopped since the last decision (negative) |
+| `pedestrian-waiting-time` | Change in the sum of the waiting times of the pedestrians |
+| `pedestrian-waiting-time-norm` | Sum of the waiting times of the pedestrians at the intersection (negative) |
+
+The rewards that end in `-norm` are divided by a reference value (for example, the number of vehicles that fit in the observed lanes), so that they have similar scales in different intersections.
+
+### Combining rewards
+
+With a list of rewards, the environment returns a vector, with one value per reward. With `reward_weights`, it returns their weighted sum. `reward_scales` multiplies each reward before the weighting, to bring the objectives to the same order of magnitude:
+
+```python
+env = SumoEnvironment(
+    ...,
+    reward_fn=["delay-norm", "pedestrian-waiting-time-norm"],
+    reward_weights=[0.8, 0.2],
+    reward_scales=[1.0, 4.0],
+)
+```

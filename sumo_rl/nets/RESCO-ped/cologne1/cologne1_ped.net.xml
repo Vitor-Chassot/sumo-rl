@@ -4,12 +4,12 @@
 <netconvertConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/netconvertConfiguration.xsd">
 
     <input>
-        <sumo-net-file value="/home/vitor/Desktop/TRABALHO_GRADUACAO/sumo-rl/sumo_rl/nets/RESCO/cologne1/cologne1.net.xml"/>
-        <tllogic-files value="/home/vitor/Desktop/TRABALHO_GRADUACAO/sumo-rl/sumo_rl/nets/RESCO-ped/cologne1/cologne1_ped.tll.xml"/>
+        <sumo-net-file value="sumo_rl/nets/RESCO/cologne1/cologne1.net.xml"/>
+        <tllogic-files value="sumo_rl/nets/RESCO-ped/cologne1/cologne1_ped.tll.xml"/>
     </input>
 
     <output>
-        <output-file value="/home/vitor/Desktop/TRABALHO_GRADUACAO/sumo-rl/sumo_rl/nets/RESCO-ped/cologne1/cologne1_ped.net.xml"/>
+        <output-file value="sumo_rl/nets/RESCO-ped/cologne1/cologne1_ped.net.xml"/>
     </output>
 
     <processing>

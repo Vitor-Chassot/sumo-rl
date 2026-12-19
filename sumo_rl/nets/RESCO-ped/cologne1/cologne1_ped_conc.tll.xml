@@ -1,0 +1,12 @@
+<tlLogics>
+    <tlLogic id="GS_cluster_357187_359543" type="static" programID="0" offset="0">
+        <phase duration="29" state="rrrrrgGGggrrrrrgGGggGrrGrr"/>
+        <phase duration="5" state="rrrrryyyggrrrrryyyggrrrrrr"/>
+        <phase duration="6" state="rrrrrrrrGGrrrrrrrrGGrrrrrr"/>
+        <phase duration="5" state="rrrrrrrryyrrrrrrrryyrrrrrr"/>
+        <phase duration="29" state="gGGggrrrrrgGGggrrrrrrGGrGG"/>
+        <phase duration="5" state="yyyggrrrrryyyggrrrrrrrrrrr"/>
+        <phase duration="6" state="rrrGGrrrrrrrrGGrrrrrrrrrrr"/>
+        <phase duration="5" state="rrryyrrrrrrrryyrrrrrrrrrrr"/>
+    </tlLogic>
+</tlLogics>

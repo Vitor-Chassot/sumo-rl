@@ -71,7 +71,6 @@ class SumoEnvironment(gym.Env):
         min_green (int): Minimum green time in a phase. Default: 5 seconds
         max_green (int): Max green time in a phase. Default: 60 seconds. Warning: This parameter is currently ignored!
         enforce_max_green (bool): If true, it enforces the max green time and selects the next green phase when the max green time is reached. Default: False
-        enforce_ped_max_wait (bool): Regra de segurança dos pedestres (só age com enforce_max_green): força a fase de pedestres (a última fase verde) quando algum pedestre espera TrafficSignal.PED_MAX_WAIT segundos. Default: True
         single_agent (bool): If true, it behaves like a regular gym.Env. Else, it behaves like a MultiagentEnv (returns dict of observations, rewards, dones, infos).
         reward_fn (str/function/dict/List): String with the name of the reward function used by the agents, a reward function, dictionary with reward functions assigned to individual traffic lights by their keys, or a List of reward functions.
         reward_weights (List[float]/np.ndarray): Weights for linearly combining the reward functions, in case reward_fn is a list. If it is None, the reward returned will be a np.ndarray. Default: None
@@ -82,9 +81,13 @@ class SumoEnvironment(gym.Env):
         ts_ids (Optional[List[str]]): List of traffic light IDs to be controlled by SUMO-RL. If None, all traffic lights in the simulation are controlled.
         fixed_ts (bool): If true, it will follow the phase configuration in the route_file and ignore the actions given in the :meth:`step` method.
         sumo_warnings (bool): If true, it will print SUMO warnings.
-        additional_sumo_cmd (str): Additional SUMO command line arguments.
+        additional_sumo_cmd (str/List[str]): Additional SUMO command line arguments: a string, split at the spaces, or a list with one item per argument (needed if an argument has spaces, such as a file path).
         render_mode (str): Mode of rendering. Can be 'human' or 'rgb_array'. Default: None
-        detection_distance (float): Distance (m) from the stop line observed by each traffic signal, including the lanes upstream of the controlled lanes. Used by observations and length-based rewards. None uses only the controlled lanes. Default: 200 (sensing radius assumed by RESCO)
+        detection_distance (float): Distance (m) from the stop line observed by each traffic signal, including the lanes upstream of the controlled lanes. Used by observations and length-based rewards. None uses only the controlled lanes. RESCO assumes a sensing radius of 200 m. Default: None
+        reward_scales (List[float]): Constant that multiplies each reward in the list before the weighting (brings the objectives to the same order of magnitude). Like reward_weights, it is ignored if there is only one reward. Default: None (all 1)
+        enforce_ped_max_wait (bool): Pedestrian safety rule (only active with enforce_max_green): forces the exclusive pedestrian phase (if the network has one; it has no effect with concurrent phases) when any pedestrian has been waiting for TrafficSignal.PED_MAX_WAIT seconds. Default: False
+        vehicle_length (float): Vehicle length (m) used to compute how many vehicles fit in a lane (densities and queues). None uses the real mean length of the vehicles in the lane. Default: None
+        min_gap (float): Gap between vehicles (m) used in the same computation. None uses the real mean minimum gap of the vehicles in the lane. Default: 2.5 (default gap of SUMO)
     """
 
     metadata = {
@@ -110,7 +113,6 @@ class SumoEnvironment(gym.Env):
         min_green: int = 5,
         max_green: int = 50,
         enforce_max_green: bool = False,
-        enforce_ped_max_wait: bool = True,
         single_agent: bool = False,
         reward_fn: Union[str, Callable, dict, List] = "diff-waiting-time",
         reward_weights: Optional[List[float]] = None,
@@ -121,9 +123,13 @@ class SumoEnvironment(gym.Env):
         ts_ids: Optional[List[str]] = None,
         fixed_ts: bool = False,
         sumo_warnings: bool = True,
-        additional_sumo_cmd: Optional[str] = None,
+        additional_sumo_cmd: Optional[Union[str, List[str]]] = None,
         render_mode: Optional[str] = None,
-        detection_distance: Optional[float] = 200.0,
+        detection_distance: Optional[float] = None,
+        reward_scales: Optional[List[float]] = None,
+        enforce_ped_max_wait: bool = False,
+        vehicle_length: Optional[float] = None,
+        min_gap: Optional[float] = 2.5,
     ) -> None:
         """Initialize the environment."""
         assert render_mode is None or render_mode in self.metadata["render_modes"], "Invalid render mode."
@@ -156,7 +162,10 @@ class SumoEnvironment(gym.Env):
         self.single_agent = single_agent
         self.reward_fn = reward_fn
         self.reward_weights = reward_weights
+        self.reward_scales = reward_scales
         self.detection_distance = detection_distance
+        self.vehicle_length = vehicle_length
+        self.min_gap = min_gap
         self.sumo_seed = sumo_seed
         if isinstance(self.sumo_seed, int):
             self.sumo_seed &= 0x7FFFFFFF  # Ensure 32 bit non-negative seed
@@ -211,7 +220,10 @@ class SumoEnvironment(gym.Env):
                 self.reward_fn[ts],
                 self.reward_weights,
                 conn,
-                self.detection_distance,
+                detection_distance=self.detection_distance,
+                reward_scales=self.reward_scales,
+                vehicle_length=self.vehicle_length,
+                min_gap=self.min_gap,
             )
             for ts in self.ts_ids
         }
@@ -238,8 +250,10 @@ class SumoEnvironment(gym.Env):
             sumo_cmd.extend(["--seed", str(self.sumo_seed)])
         if not self.sumo_warnings:
             sumo_cmd.append("--no-warnings")
-        if self.additional_sumo_cmd is not None:
+        if isinstance(self.additional_sumo_cmd, str):
             sumo_cmd.extend(self.additional_sumo_cmd.split())
+        elif self.additional_sumo_cmd is not None:
+            sumo_cmd.extend(str(argument) for argument in self.additional_sumo_cmd)
         if self.use_gui or self.render_mode is not None:
             sumo_cmd.extend(["--start", "--quit-on-end"])
             if self.render_mode == "rgb_array":
@@ -429,35 +443,34 @@ class SumoEnvironment(gym.Env):
         self.num_departed_vehicles += self.sumo.simulation.getDepartedNumber()
         self.num_teleported_vehicles += self.sumo.simulation.getEndingTeleportNumber()
         for ts in self.traffic_signals.values():
-            ts.track_crossings()  # vazão contada a cada passo, para não perder quem atravessa faixas curtas
+            ts.track_crossings()  # throughput counted at every step, so that vehicles crossing short lanes are not missed
+            ts.track_stops()  # stops too, so that those that start and end between two decisions are not missed
 
     def _get_system_info(self):
         vehicles = self.sumo.vehicle.getIDList()
         speeds = [self.sumo.vehicle.getSpeed(vehicle) for vehicle in vehicles]
         waiting_times = [self.sumo.vehicle.getWaitingTime(vehicle) for vehicle in vehicles]
         num_backlogged_vehicles = len(self.sumo.simulation.getPendingVehicles())
-        
-        # Coleta de pedestres em todo o sistema
-        all_peds = self.sumo.person.getIDList()
-        ped_waiting_times = [self.sumo.person.getWaitingTime(p) for p in all_peds]
-        ped_speeds = [self.sumo.person.getSpeed(p) for p in all_peds]
-        
+        pedestrians = self.sumo.person.getIDList()
+        ped_speeds = [self.sumo.person.getSpeed(pedestrian) for pedestrian in pedestrians]
+        ped_waiting_times = [self.sumo.person.getWaitingTime(pedestrian) for pedestrian in pedestrians]
         return {
             "system_total_running": len(vehicles),
             "system_total_backlogged": num_backlogged_vehicles,
-            "system_total_stopped": sum(int(speed < 0.1) for speed in speeds),
+            "system_total_stopped": sum(
+                int(speed < 0.1) for speed in speeds
+            ),  # In SUMO, a vehicle is considered halting if its speed is below 0.1 m/s
             "system_total_arrived": self.num_arrived_vehicles,
             "system_total_departed": self.num_departed_vehicles,
             "system_total_teleported": self.num_teleported_vehicles,
             "system_total_waiting_time": sum(waiting_times),
             "system_mean_waiting_time": 0.0 if len(vehicles) == 0 else np.mean(waiting_times),
             "system_mean_speed": 0.0 if len(vehicles) == 0 else np.mean(speeds),
-            "system_total_pedestrians": len(all_peds),
-            "system_total_pedestrians_waiting": sum(int(s < 0.1 or w > 0) for s, w in zip(ped_speeds, ped_waiting_times)),
+            "system_total_pedestrians": len(pedestrians),
+            "system_total_pedestrians_waiting": sum(int(speed < 0.1) for speed in ped_speeds),  # same limit as the vehicles
             "system_total_pedestrian_waiting_time": sum(ped_waiting_times),
-            "system_mean_pedestrian_waiting_time": 0.0 if len(all_peds) == 0 else float(np.mean(ped_waiting_times)),
+            "system_mean_pedestrian_waiting_time": 0.0 if len(pedestrians) == 0 else float(np.mean(ped_waiting_times)),
         }
-
 
     def _get_per_agent_info(self):
         stopped = [self.traffic_signals[ts].get_total_queued() for ts in self.ts_ids]
@@ -465,24 +478,18 @@ class SumoEnvironment(gym.Env):
             sum(self.traffic_signals[ts].get_accumulated_waiting_time_per_lane()) for ts in self.ts_ids
         ]
         average_speed = [self.traffic_signals[ts].get_average_speed() for ts in self.ts_ids]
-        
-        # Pedestres específicos de cada semáforo
-        ped_stopped = [self.traffic_signals[ts].get_pedestrians_waiting_count() for ts in self.ts_ids]
-        ped_waiting_time = [self.traffic_signals[ts].get_pedestrians_waiting_time() for ts in self.ts_ids]
-
+        pedestrians_waiting = [self.traffic_signals[ts].get_pedestrians_waiting_count() for ts in self.ts_ids]
+        pedestrians_waiting_time = [self.traffic_signals[ts].get_pedestrians_waiting_time() for ts in self.ts_ids]
         info = {}
         for i, ts in enumerate(self.ts_ids):
             info[f"{ts}_stopped"] = stopped[i]
             info[f"{ts}_accumulated_waiting_time"] = accumulated_waiting_time[i]
             info[f"{ts}_average_speed"] = average_speed[i]
-            # === NOVAS COLUNAS NO CSV POR AGENTE ===
-            info[f"{ts}_pedestrians_waiting"] = ped_stopped[i]
-            info[f"{ts}_pedestrians_waiting_time"] = ped_waiting_time[i]
-
+            info[f"{ts}_pedestrians_waiting"] = pedestrians_waiting[i]
+            info[f"{ts}_pedestrians_waiting_time"] = pedestrians_waiting_time[i]
         info["agents_total_stopped"] = sum(stopped)
         info["agents_total_accumulated_waiting_time"] = sum(accumulated_waiting_time)
         return info
-
 
     def close(self):
         """Close the environment and stop the SUMO simulation."""
